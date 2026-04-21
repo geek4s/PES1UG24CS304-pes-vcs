@@ -194,8 +194,55 @@ int head_update(const ObjectID *new_commit) {
 //
 // Returns 0 on success, -1 on error.
 int commit_create(const char *message, ObjectID *commit_id_out) {
-    // TODO: Implement commit creation
-    // (See Lab Appendix for logical steps)
-    (void)message; (void)commit_id_out;
-    return -1;
+    Commit c;
+
+    // 1. Build tree from index
+    if (tree_from_index(&c.tree) != 0) {
+        fprintf(stderr, "error: failed to build tree\n");
+        return -1;
+    }
+
+    // 2. Read parent (HEAD)
+    if (head_read(&c.parent) == 0) {
+        c.has_parent = 1;
+    } else {
+        c.has_parent = 0; // first commit
+    }
+
+    // 3. Author + timestamp + message
+    snprintf(c.author, sizeof(c.author), "%s", pes_author());
+    c.timestamp = (uint64_t)time(NULL);
+    snprintf(c.message, sizeof(c.message), "%s", message);
+
+    // 4. Serialize commit
+    void *data = NULL;
+    size_t len = 0;
+
+    if (commit_serialize(&c, &data, &len) != 0) {
+        fprintf(stderr, "error: serialize failed\n");
+        return -1;
+    }
+
+    // 5. Write commit object
+    ObjectID new_commit_id;
+    if (object_write(OBJ_COMMIT, data, len, &new_commit_id) != 0) {
+        free(data);
+        fprintf(stderr, "error: object write failed\n");
+        return -1;
+    }
+
+    free(data);
+
+    // 6. Update HEAD
+    if (head_update(&new_commit_id) != 0) {
+        fprintf(stderr, "error: head update failed\n");
+        return -1;
+    }
+
+    // 7. Return commit id
+    if (commit_id_out) {
+        *commit_id_out = new_commit_id;
+    }
+
+    return 0;
 }

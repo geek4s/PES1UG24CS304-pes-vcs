@@ -130,6 +130,45 @@ int tree_serialize(const Tree *tree, void **data_out, size_t *len_out) {
 //
 // Returns 0 on success, -1 on error.
 int tree_from_index(ObjectID *id_out) {
-    (void)id_out;
+    Index idx;
+
+    if (index_load(&idx) != 0) {
+        fprintf(stderr, "tree: failed to load index\n");
+        return -1;
+    }
+
+    if (idx.count == 0) {
+        fprintf(stderr, "tree: index empty\n");
+        return -1;
+    }
+
+    Tree tree;
+    tree.count = 0;
+
+    for (int i = 0; i < idx.count; i++) {
+        TreeEntry *e = &tree.entries[tree.count];
+
+        strcpy(e->name, idx.entries[i].path);
+        e->mode = idx.entries[i].mode;
+        e->hash = idx.entries[i].hash;
+
+        tree.count++;
+    }
+
+    void *data = NULL;
+    size_t len = 0;
+
+    if (tree_serialize(&tree, &data, &len) != 0) {
+        fprintf(stderr, "tree: serialize failed\n");
+        return -1;
+    }
+
+    if (object_write(OBJ_TREE, data, len, id_out) != 0) {
+        free(data);
+        fprintf(stderr, "tree: object_write failed\n");
+        return -1;
+    }
+
+    free(data);
     return 0;
 }
